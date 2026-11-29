@@ -121,10 +121,60 @@
     window.__TAURI_INTERNALS__?.invoke("show_main").catch(() => {});
   };
 
+  const SIGNED_IN_KEY = "ytm-lite.signedIn";
+  const REAUTH_AT_KEY = "ytm-lite.reauthAt";
+  const REAUTH_COOLDOWN_MS = 10 * 60_000;
+  const storage = {
+    get: (key) => {
+      try {
+        return localStorage.getItem(key);
+      } catch {
+        return null;
+      }
+    },
+    set: (key, value) => {
+      try {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      } catch {}
+    },
+  };
+
+  const loggedIn = () => window.ytcfg?.get?.("LOGGED_IN");
+
+  const signInUrl = () =>
+    document.querySelector('a[href*="accounts.google.com/ServiceLogin"]')?.href ??
+    "https://accounts.google.com/ServiceLogin?ltmpl=music&service=youtube&uilel=3&passive=true&continue=" +
+      encodeURIComponent(
+        "https://www.youtube.com/signin?action_handle_signin=true&app=desktop&next=" +
+          encodeURIComponent(location.href),
+      );
+
+  // The Google account session outlives the youtube.com one (e.g. after a long
+  // sleep), so a top-level pass through ServiceLogin restores it without input.
+  const handleSessionLoss = () => {
+    if (storage.get(SIGNED_IN_KEY) !== "1") return surfaceSessionProblem();
+    const lastAttempt = Number(storage.get(REAUTH_AT_KEY)) || 0;
+    if (Date.now() - lastAttempt < REAUTH_COOLDOWN_MS) return surfaceSessionProblem();
+    storage.set(REAUTH_AT_KEY, String(Date.now()));
+    location.assign(signInUrl());
+  };
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      const signsOut = e
+        .composedPath()
+        .some((el) => el instanceof HTMLAnchorElement && /logout/i.test(el.href));
+      if (signsOut) storage.set(SIGNED_IN_KEY, null);
+    },
+    true,
+  );
+
   const nativeFetch = window.fetch;
   window.fetch = async (...args) => {
     const response = await nativeFetch.apply(window, args);
-    if (response.status === 401 && response.url.includes("/youtubei/")) surfaceSessionProblem();
+    if (response.status === 401 && response.url.includes("/youtubei/")) handleSessionLoss();
     return response;
   };
 
@@ -139,7 +189,9 @@
   setInterval(() => {
     const invoke = window.__TAURI_INTERNALS__?.invoke;
     if (!invoke) return;
-    if (signInDialogOpen()) surfaceSessionProblem();
+    const signedIn = loggedIn();
+    if (signedIn === true) storage.set(SIGNED_IN_KEY, "1");
+    if (signedIn === false || signInDialogOpen()) handleSessionLoss();
     const state = snapshot();
     const json = JSON.stringify(state);
     if (json === last) return;
