@@ -8,6 +8,52 @@
 
   const NAV_BAR_HEIGHT = 84;
 
+  const createBackButton = () => {
+    const SVG = "http://www.w3.org/2000/svg";
+    const path = document.createElementNS(SVG, "path");
+    path.setAttribute("d", "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z");
+    const icon = document.createElementNS(SVG, "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.append(path);
+    const button = document.createElement("button");
+    button.id = "ytm-lite-back";
+    button.title = "Back";
+    button.setAttribute("aria-label", "Back");
+    button.append(icon);
+    button.addEventListener("click", () => history.back());
+    return button;
+  };
+  const backButton = createBackButton();
+
+  const updateBackButton = () => {
+    backButton.disabled = !(window.navigation?.canGoBack ?? history.length > 1);
+  };
+  updateBackButton();
+  window.navigation?.addEventListener("currententrychange", updateBackButton);
+
+  // Side mouse buttons are already handled by wry.
+  const IS_MAC = navigator.platform.startsWith("Mac");
+  const historyStep = (e) => {
+    if (e.ctrlKey || e.shiftKey) return 0;
+    if (IS_MAC) {
+      if (!e.metaKey || e.altKey) return 0;
+      return { BracketLeft: -1, BracketRight: 1 }[e.code] ?? 0;
+    }
+    if (!e.altKey || e.metaKey) return 0;
+    return { ArrowLeft: -1, ArrowRight: 1 }[e.code] ?? 0;
+  };
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      const step = historyStep(e);
+      if (!step) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) history.go(step);
+    },
+    true,
+  );
+
   const mount = () => {
     const style = document.createElement("style");
     style.textContent = `
@@ -17,8 +63,17 @@
       input, textarea, [contenteditable], [contenteditable] * {
         -webkit-user-select: text !important; user-select: text !important;
       }
+      #ytm-lite-back {
+        position: fixed; z-index: 6; left: 152px; top: ${(NAV_BAR_HEIGHT - 40) / 2}px;
+        width: 40px; height: 40px; padding: 8px; border: 0; border-radius: 50%;
+        background: transparent; color: #fff; cursor: pointer;
+      }
+      #ytm-lite-back:hover { background: rgba(255, 255, 255, .1); }
+      #ytm-lite-back:disabled { background: transparent; opacity: .3; cursor: default; }
+      html:has(ytmusic-search-box[is-mobile-view][opened]) #ytm-lite-back { display: none; }
+      #ytm-lite-back svg { display: block; width: 24px; height: 24px; fill: currentColor; }
     `;
-    document.documentElement.append(style);
+    document.documentElement.append(style, backButton);
 
     const inInteractive = (path) =>
       path.some((el) => {
@@ -187,6 +242,7 @@
 
   let last = "";
   setInterval(() => {
+    updateBackButton();
     const invoke = window.__TAURI_INTERNALS__?.invoke;
     if (!invoke) return;
     const signedIn = loggedIn();

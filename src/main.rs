@@ -339,7 +339,10 @@ fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
         .hidden_title(true);
     let main = builder.build()?;
     #[cfg(target_os = "macos")]
-    main.with_webview(|webview| disable_tracking_prevention(webview.inner()))?;
+    main.with_webview(|webview| {
+        disable_tracking_prevention(webview.inner());
+        enable_swipe_navigation(webview.inner());
+    })?;
     #[cfg(not(target_os = "macos"))]
     let _ = main;
     Ok(())
@@ -363,6 +366,15 @@ fn disable_tracking_prevention(webview: *mut std::ffi::c_void) {
             let _: () = msg_send![store, _setResourceLoadStatisticsEnabled: false];
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn enable_swipe_navigation(webview: *mut std::ffi::c_void) {
+    use objc2::{msg_send, runtime::AnyObject};
+    let Some(webview) = (unsafe { (webview as *mut AnyObject).as_ref() }) else {
+        return;
+    };
+    let _: () = unsafe { msg_send![webview, setAllowsBackForwardNavigationGestures: true] };
 }
 
 fn build_settings_window(app: &tauri::App) -> tauri::Result<()> {

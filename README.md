@@ -14,6 +14,7 @@ Developed and tested on macOS. On Linux (Wayland) the tray, `toggle`, the floati
 - Settings window for start-in-tray and the global shortcut.
 - Global hotkeys for play/pause, next, previous and showing/hiding the popup.
 - Playback commands from the command line.
+- Back button in the main window, plus Cmd+[ / Cmd+] and two-finger swipe on macOS, Alt+←/→ on Linux, and side mouse buttons.
 
 ## Build
 
